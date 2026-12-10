@@ -1,0 +1,126 @@
+#!/usr/bin/perl
+# Amer Karim Resistor Decoder - command line front end.
+#
+#   resistor decode brown black red gold
+#   resistor encode 4700 --bands 5 --tolerance 1
+#   resistor nearest 4800 --series E12
+#   resistor value 4k7
+#
+# Add --json to any of them for machine-readable output.
+use strict;
+use warnings;
+use FindBin qw($Bin);
+use lib "$Bin/../lib";
+use Resistor::Decoder qw(decode encode nearest parse_value format_value);
+
+sub usage {
+    print STDERR <<'USAGE';
+usage: resistor <command> [arguments] [--json]
+
+  decode  <band> <band> <band> <band> [<band> [<band>]]   read colour bands
+  encode  <ohms> [--bands 4|5] [--tolerance 5]            choose colour bands
+  nearest <ohms> [--series E6|E12|E24]                    nearest preferred value
+  value   <text>                                          read "4k7" as 4700
+USAGE
+    exit 2;
+}
+
+sub json_escape { my ($s) = @_; $s =~ s/(["\\])/\\$1/g; return $s }
+
+my $json = 0;
+my @args = grep { $_ eq '--json' ? do { $json = 1; 0 } : 1 } @ARGV;
+my %opt;
+for my $i (0 .. $#args) {
+    next unless defined $args[$i];
+    if ($args[$i] =~ /^--(bands|tolerance|series)=(.*)$/) {
+        $opt{$1} = $2;
+        $args[$i] = ();
+    }
+}
+my @positional;
+for (my $i = 0; $i < @args; $i++) {
+    my $a = $args[$i];
+    next unless defined $a;
+    if ($a =~ /^--(bands|tolerance|series)$/) {
+        $opt{$1} = $args[++$i];
+        next;
+    }
+    push @positional, $a;
+}
+my $command = shift @positional // '';
+usage() unless $command;
+
+my $fail = sub {
+    my ($message) = @_;
+    chomp $message;
+    if ($json) { print qq({"ok":false,"error":"), json_escape($message), qq("\n}) }
+    else       { print STDERR "error: $message\n" }
+    exit 1;
+};
+
+if ($command eq 'decode') {
+    usage() unless @positional >= 4;
+    my $result = eval { decode(@positional) };
+    $fail->($@) if $@;
+    my $tol = $result->{tolerance};
+    if ($json) {
+        my $tempco = exists $result->{tempco} ? qq(,"tempco":$result->{tempco}) : '';
+        print qq({"ok":true,"value":$result->{value},"tolerance":$tol,)
+            . qq("digits":$result->{digits},"text":") . format_value($result->{value})
+            . qq("$tempco}\n);
+    } else {
+        my $extra = exists $result->{tempco} ? ", tempco $result->{tempco} ppm/K" : '';
+        printf "%s +/-%g%%%s\n", format_value($result->{value}), $tol, $extra;
+    }
+    exit 0;
+}
+
+if ($command eq 'encode') {
+    usage() unless @positional == 1;
+    my $ohms = eval { parse_value($positional[0]) };
+    $fail->($@ || "cannot read the value\n") unless defined $ohms;
+    my @bands = eval {
+        encode($ohms,
+            bands     => exists $opt{bands} ? $opt{bands} : 4,
+            tolerance => exists $opt{tolerance} ? $opt{tolerance} : 5);
+    };
+    $fail->($@) if $@;
+    if ($json) {
+        print qq({"ok":true,"value":$ohms,"bands":[),
+            join(',', map { qq("$_") } @bands), "],\"text\":\"",
+            join(' ', @bands), qq("\"}\n);
+    } else {
+        print join(' ', @bands), "\n";
+    }
+    exit 0;
+}
+
+if ($command eq 'nearest') {
+    usage() unless @positional == 1;
+    my $ohms = eval { parse_value($positional[0]) };
+    $fail->($@ || "cannot read the value\n") unless defined $ohms;
+    my $series = exists $opt{series} ? $opt{series} : 'E12';
+    my $near = eval { nearest($ohms, $series) };
+    $fail->($@) if $@;
+    if ($json) {
+        printf qq({"ok":true,"value":%s,"series":"%s","nearest":%s,"text":"%s"}\n),
+            $ohms, $series, $near, format_value($near);
+    } else {
+        printf "%s (%s) -> %s\n", format_value($ohms), uc $series, format_value($near);
+    }
+    exit 0;
+}
+
+if ($command eq 'value') {
+    usage() unless @positional == 1;
+    my $ohms = eval { parse_value($positional[0]) };
+    $fail->($@ || "cannot read the value\n") unless defined $ohms;
+    if ($json) {
+        printf qq({"ok":true,"value":%s,"text":"%s"}\n), $ohms, format_value($ohms);
+    } else {
+        print format_value($ohms), "\n";
+    }
+    exit 0;
+}
+
+usage();
