@@ -1,5 +1,6 @@
 use strict;
 use warnings;
+use JSON::PP ();
 use Test::More;
 use File::Spec;
 use FindBin qw($Bin);
@@ -40,5 +41,17 @@ like($out, qr/4.7 kΩ/, 'value reads 4k7');
 
 ($out, $code) = run('nonsense');
 is($code, 2, 'an unknown command is a usage error');
+
+# Every --json payload must actually parse. A stray quote in the encode output
+# broke CI once, so this is checked for each command rather than trusted.
+for my $case (['decode', 'brown', 'black', 'red', 'gold'], ['encode', '4700'],
+              ['nearest', '3100'], ['value', '4k7']) {
+    my ($jout, $jcode) = run(@$case, '--json');
+    is($jcode, 0, "$case->[0] --json exits 0");
+    my $data = eval { JSON::PP->new->decode($jout) };
+    ok($data, "$case->[0] --json parses as JSON") or diag("bad json: $jout");
+    is(ref $data, 'HASH', "$case->[0] --json is an object");
+    ok($data && $data->{ok}, "$case->[0] --json reports ok");
+}
 
 done_testing;
