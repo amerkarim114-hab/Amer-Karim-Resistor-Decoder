@@ -65,12 +65,12 @@ my $snap  = nearest(3100, series => 'E12'); # 3300
 
 ## How it is checked
 
-627 tests under `prove -l t`:
+643 tests under `prove -l t`:
 
 - `t/01-decode.t` reads bands, including the gold and silver multipliers, the 0 ohm black multiplier, every possible first digit, and rejects unknown colours and a bad band count.
 - `t/02-encode.t` round trips every value the module can encode, checks the chosen bands are the ones a parts catalogue would list, and checks `nearest` against the published E6, E12 and E24 series.
 - `t/03-values.t` covers the shorthand parser and the display formatter, including the ohm, kilo and mega ranges.
-- `t/04-cli.t` runs the actual binary and checks the exit codes, the JSON output and the usage line.
+- `t/04-cli.t` runs the actual binary and checks the exit codes, the usage line, and that every `--json` payload parses as JSON (a stray quote in the `encode` output broke CI once, so this is now a test).
 
 CI runs the same tests on Perl 5.30, 5.32, 5.34, 5.36 and 5.38 on every push, plus a syntax check of every file and a CLI smoke test that reads the JSON back.
 
