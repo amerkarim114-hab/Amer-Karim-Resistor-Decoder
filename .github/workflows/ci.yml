@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        perl: ["5.30", "5.32", "5.34", "5.36", "5.38"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shogo82148/actions-setup-perl@v1
+        with:
+          perl-version: ${{ matrix.perl }}
+
+      - name: Show the perl we got
+        run: perl -v
+
+      - name: Syntax check every file
+        run: |
+          perl -Ilib -c lib/Resistor/Decoder.pm
+          perl -Ilib -c bin/resistor
+          perl -c rcode.pl
+
+      - name: Build and test through the distribution
+        run: |
+          perl Makefile.PL
+          make
+          make test
+
+      - name: Test with prove
+        run: prove -l t
+
+      - name: CLI smoke test
+        run: |
+          perl bin/resistor decode brown black red gold
+          perl bin/resistor encode 4700 --json > /tmp/encode.json
+          perl -MJSON::PP -e 'local $/; my $d = decode_json(<STDIN>);
+            die "wrong value" unless $d->{value} == 4700;
+            die "wrong bands" unless join(" ", @{$d->{bands}}) eq "yellow violet red gold";
+            print "encode json ok\n"' < /tmp/encode.json
+          if perl bin/resistor decode pink black red gold 2>/dev/null; then
+            echo "a pink band should have failed"; exit 1
+          fi
+          echo "bad bands rejected"
