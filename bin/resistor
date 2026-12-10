@@ -88,7 +88,7 @@ if ($command eq 'encode') {
     if ($json) {
         print qq({"ok":true,"value":$ohms,"bands":[),
             join(',', map { qq("$_") } @bands), "],\"text\":\"",
-            join(' ', @bands), qq("\"}\n);
+            join(' ', @bands), qq("}\n);
     } else {
         print join(' ', @bands), "\n";
     }
