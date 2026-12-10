@@ -40,9 +40,10 @@ jobs:
         run: |
           perl bin/resistor decode brown black red gold
           perl bin/resistor encode 4700 --json > /tmp/encode.json
-          perl -MJSON::PP -e 'local $/; my $d = decode_json(<STDIN>);
-            die "wrong value" unless $d->{value} == 4700;
-            die "wrong bands" unless join(" ", @{$d->{bands}}) eq "yellow violet red gold";
+          cat /tmp/encode.json
+          perl -MJSON::PP -e 'local $/; my $d = JSON::PP->new->decode(<STDIN>);
+            die "wrong value\n" unless $d->{value} == 4700;
+            die "wrong bands\n" unless join(" ", @{$d->{bands}}) eq "yellow violet red gold";
             print "encode json ok\n"' < /tmp/encode.json
           if perl bin/resistor decode pink black red gold 2>/dev/null; then
             echo "a pink band should have failed"; exit 1
